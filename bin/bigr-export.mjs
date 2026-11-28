@@ -6,6 +6,7 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { deflateSync } from "node:zlib";
 import {
   PACKAGE_SCHEMA, canonicalManifestJson, parseManifest, scaleRasterNearest, sha256, unpackAsset,
+  encodeAnimationGif, MAX_GIF_CANVAS_PIXELS, MAX_GIF_TOTAL_FRAME_PIXELS,
 } from "../dist/index.js";
 
 const CONTRACT = "bigr.export.cli.v1";
@@ -15,7 +16,7 @@ const USAGE = [
   "Usage:",
   "  node bin/bigr-export.mjs capabilities",
   "  node bin/bigr-export.mjs validate --input PACKAGE_DIR",
-  "  node bin/bigr-export.mjs render --input PACKAGE_DIR --output NEW_DIR [--scale POSITIVE_INTEGER]",
+  "  node bin/bigr-export.mjs render --input PACKAGE_DIR --output NEW_DIR [--scale POSITIVE_INTEGER] [--format png|gif]",
 ].join("\n");
 
 class ExportError extends Error {
@@ -35,7 +36,7 @@ function parseArgs(argv) {
     fail("INVALID_ARGUMENTS", USAGE, 2);
   }
   if (values.length % 2 !== 0) fail("INVALID_ARGUMENTS", USAGE, 2);
-  const allowed = new Set(command === "validate" ? ["--input"] : ["--input", "--output", "--scale"]);
+  const allowed = new Set(command === "validate" ? ["--input"] : ["--input", "--output", "--scale", "--format"]);
   const args = new Map();
   for (let i = 0; i < values.length; i += 2) {
     const key = values[i];
@@ -48,6 +49,10 @@ function parseArgs(argv) {
     fail("INVALID_ARGUMENTS", USAGE, 2);
   }
   const scale = args.has("--scale") ? Number(args.get("--scale")) : 1;
+  const format = args.get("--format") ?? "png";
+  if (command === "render" && format !== "png" && format !== "gif") {
+    fail("INVALID_ARGUMENTS", "--format must be png or gif", 2);
+  }
   if (!Number.isSafeInteger(scale) || scale < 1) {
     fail("INVALID_ARGUMENTS", "--scale must be a positive safe integer", 2);
   }
@@ -60,7 +65,7 @@ function parseArgs(argv) {
       fail("INVALID_ARGUMENTS", "Input and output must be separate, non-nested directories", 2);
     }
   }
-  return { command, input, output, scale };
+  return { command, input, output, scale, format };
 }
 
 async function regular(path, kind, label) {
