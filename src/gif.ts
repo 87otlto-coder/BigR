@@ -266,6 +266,9 @@ export function encodeAnimationGif(
   const animation = scaleAnimationNearest(source, scale);
   positiveInteger(animation.canvas.width, "animation.canvas.width");
   positiveInteger(animation.canvas.height, "animation.canvas.height");
+  if (animation.canvas.width > 65_535 || animation.canvas.height > 65_535) {
+    throw new RangeError("GIF canvas dimensions cannot exceed 65,535 pixels per axis");
+  }
   const canvasPixels = animation.canvas.width * animation.canvas.height;
   if (canvasPixels > MAX_GIF_CANVAS_PIXELS) {
     throw new RangeError("GIF canvas exceeds MAX_GIF_CANVAS_PIXELS (" + MAX_GIF_CANVAS_PIXELS + ")");
