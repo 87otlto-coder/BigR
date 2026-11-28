@@ -1,6 +1,6 @@
-# BigR external export contract v1 — Milestone 1
+# BigR external export contract v1 — M1 raster and M2 animation
 
-**Status:** Initial, intentionally narrow implementation on `feat/m1-shared-export-contract`. Not yet a general-purpose scene renderer. This contract wraps the existing **P1 `bigr.asset.v1`** package and proven nearest-neighbour library without modifying either one. BigR does not parse ROMs, SCUMM resources, DOS archives or game-native palettes.
+**Status:** Versioned extractor-facing interface. M1 (`feat/m1-shared-export-contract`) adds RGBA PNG export; M2 (`feat/m2-native-animation-gif`) adds native GIF89a export for supported RGBA animation packages. Both wrap the existing **P1 `bigr.asset.v1`** package and nearest-neighbour library. BigR does not parse ROMs, SCUMM resources, DOS archives or game-native palettes.
 
 ## Architecture decision
 
@@ -35,7 +35,7 @@ Commands:
 |---|---|---|---|
 | `capabilities` | none | JSON supported commands, raster formats and algorithms | JSON on stderr |
 | `validate --input DIR` | existing P1 package | JSON package validity, kind, manifest SHA-256, renderability | JSON on stderr |
-| `render --input DIR --output NEW_DIR [--scale N]` | existing P1 **RGBA8 raster** package | `image.png`, `result.json` and identical JSON on stdout | JSON on stderr; no completed export |
+| `render --input DIR --output NEW_DIR [--scale N] [--format png|gif]` | P1 RGBA8 raster (`png`, default) or supported RGBA animation (`gif`) | `image.png` or `animation.gif`, `result.json` and identical JSON on stdout | JSON on stderr; no completed export |
 
 The output `result.json` records source asset ID, package schema and canonical source-manifest SHA-256, output format, dimensions, PNG SHA-256, uniform scaling factors, Node/zlib encoder versions, and warnings. No local absolute input or output paths are included in that manifest.
 
@@ -102,7 +102,7 @@ The CLI is an **optional** sidecar. If it is absent, incompatible or missing a d
 
 ## Next integration step
 
-Implement a simple opt-in **extractor adapter** that writes one decoded RGBA raster in P1 package form and invokes this CLI. Keep the extractor's existing basic PNG export available as fallback. Verify a private real-source sample without publishing copyrighted data. Indexed palette and mask policies should be established before widening PNG conversion support.
+Add an opt-in extractor adapter that packages a verified, palette-resolved animation using the existing P1 animation shape and invokes `render --format gif`. Preserve the extractor's existing native animation export as fallback. Carry only verified source frame order, placements, durations and provenance; do not move game-specific timing or composition into BigR. Verify a private real-source sample without publishing copyrighted data. Indexed palette and mask policies remain separate work.
 
 ## Validation record
 
