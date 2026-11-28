@@ -180,8 +180,10 @@ test("M2 exports ordered RGBA frames, binary transparency and cumulative source 
   const parent = mkdtempSync(join(tmpdir(), "bigr-m2-gif-"));
   try {
     const source = animation([
-      { x: 0, y: 0, durationMs: 15, id: "red-green", raster: rgba(2, 1, [255, 0, 0, 255, 0, 255, 0, 255]) },
-      { x: 0, y: 0, durationMs: 15, id: "blue-transparent", raster: rgba(2, 1, [0, 0, 255, 255, 0, 0, 0, 0]) },
+      { x: 0, y: 0, durationMs: 15, id: "red-green-a", raster: rgba(2, 1, [255, 0, 0, 255, 0, 255, 0, 255]) },
+      { x: 0, y: 0, durationMs: 15, id: "blue-transparent-b", raster: rgba(2, 1, [0, 0, 255, 255, 0, 0, 0, 0]) },
+      { x: 0, y: 0, durationMs: 15, id: "red-green-a-repeat", raster: rgba(2, 1, [255, 0, 0, 255, 0, 255, 0, 255]) },
+      { x: 0, y: 0, durationMs: 15, id: "blue-transparent-b-repeat", raster: rgba(2, 1, [0, 0, 255, 255, 0, 0, 0, 0]) },
     ]);
     const input = await fixture(parent, source);
     const validation = run("validate", "--input", input);
@@ -194,18 +196,28 @@ test("M2 exports ordered RGBA frames, binary transparency and cumulative source 
     const result = json(rendered.stdout);
     assert.equal(result.output.format, "gif");
     assert.deepEqual([result.output.width, result.output.height], [2, 1]);
-    assert.equal(result.output.frameCount, 2);
-    assert.equal(result.animation.sourceDurationMs, 30);
-    assert.equal(result.animation.encodedDurationMs, 30);
-    assert.deepEqual(result.animation.frames.map((f: any) => f.encodedDurationMs), [20, 10]);
+    assert.equal(result.output.frameCount, 4);
+    assert.equal(result.animation.sourceDurationMs, 60);
+    assert.equal(result.animation.encodedDurationMs, 60);
+    assert.deepEqual(result.animation.frames.map((f: any) => f.encodedDurationMs), [20, 10, 20, 10]);
+    assert.deepEqual(result.animation.frames.map((f: any) => f.id), [
+      "red-green-a", "blue-transparent-b", "red-green-a-repeat", "blue-transparent-b-repeat",
+    ]);
     const gif = decodeGif(readFileSync(join(output, "animation.gif")));
     assert.equal(gif.loop, true);
     assert.deepEqual([gif.width, gif.height], [2, 1]);
-    assert.equal(gif.frames.length, 2);
-    assert.deepEqual(gif.frames.map(f => f.delayCentiseconds), [2, 1]);
+    assert.equal(gif.frames.length, 4);
+    assert.deepEqual(gif.frames.map(f => f.delayCentiseconds), [2, 1, 2, 1]);
     assert.ok(gif.frames.every(f => f.disposal === 2 && f.transparent));
     assert.deepEqual([...gif.frames[0]!.rgba], [255, 0, 0, 255, 0, 255, 0, 255]);
     assert.deepEqual([...gif.frames[1]!.rgba], [0, 0, 255, 255, 0, 0, 0, 0]);
+    assert.deepEqual(gif.frames[0]!.rgba, gif.frames[2]!.rgba);
+    assert.deepEqual(gif.frames[1]!.rgba, gif.frames[3]!.rgba);
+    const repeated = join(parent, "gif-repeat");
+    const repeatResult = run("render", "--input", input, "--output", repeated, "--format", "gif");
+    assert.equal(repeatResult.status, 0, repeatResult.stderr);
+    assert.deepEqual(readFileSync(join(repeated, "animation.gif")), readFileSync(join(output, "animation.gif")));
+    assert.deepEqual(readFileSync(join(repeated, "result.json")), readFileSync(join(output, "result.json")));
     assert.deepEqual(readdirSync(output).sort(), ["animation.gif", "result.json"]);
   } finally {
     rmSync(parent, { recursive: true, force: true });
