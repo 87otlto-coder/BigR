@@ -40,7 +40,7 @@ function little16(value: number): Uint8Array {
   return Uint8Array.of(value & 255, (value >>> 8) & 255);
 }
 function ascii(value: string): Uint8Array {
-  return Uint8Array.from(value, character => character.charCodeAt(0));
+  return Uint8Array.from([...value], character => character.charCodeAt(0));
 }
 function concat(parts: Uint8Array[]): Uint8Array {
   const total = parts.reduce((sum, part) => sum + part.length, 0);
