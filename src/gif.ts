@@ -12,6 +12,11 @@ export interface GifFrameTiming {
   sourceDurationMs: number;
   encodedDurationMs: number;
   quantizationErrorMs: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  sourcePlacement: { x: number; y: number; width: number; height: number };
 }
 export interface GifEncoding {
   bytes: Uint8Array;
@@ -323,6 +328,8 @@ export function encodeAnimationGif(
       sourceDurationMs: frame.durationMs,
       encodedDurationMs,
       quantizationErrorMs: encodedDurationMs - frame.durationMs,
+      x: frame.x, y: frame.y, width: frame.raster.width, height: frame.raster.height,
+      sourcePlacement: { ...frame.sourcePlacement },
     };
   });
   return {
