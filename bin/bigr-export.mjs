@@ -170,13 +170,41 @@ async function capabilities() {
     ok: true, contract: CONTRACT, appVersion: packageJson.version, packageSchema: PACKAGE_SCHEMA,
     commands: ["capabilities", "validate", "render"],
     render: {
-      supportedKinds: ["raster"], inputPixelFormats: ["rgba8"], outputFormats: ["png"],
-      scalingMethods: ["nearest"], scale: "uniform positive integer (default 1)",
-      transparency: "source RGBA alpha preserved; primary masks not composited",
+      supportedKinds: ["raster", "animation"], inputPixelFormats: ["rgba8"],
+      outputFormats: ["png", "gif"], scalingMethods: ["nearest"],
+      scale: "uniform positive integer (default 1)",
+      transparency: "PNG preserves RGBA8; GIF supports binary transparency only; primary masks are not composited",
       maxOutputPixels: MAX_PNG_PIXELS,
+      animation: {
+        format: "GIF89a",
+        timingResolutionMs: 10,
+        timingPolicy: "cumulative frame boundaries rounded to nearest centisecond; frames are never deduplicated or retimed by inference",
+        framePlacement: "positioned raster on a transparent fixed canvas; clipping is rejected",
+        alpha: "only 0 or 255; partial alpha is rejected",
+        colors: "up to 256 opaque RGB colors per frame, or 255 plus transparency",
+        disposal: "restore to background between full-canvas frames",
+        maxCanvasPixels: MAX_GIF_CANVAS_PIXELS,
+        maxTotalFramePixels: MAX_GIF_TOTAL_FRAME_PIXELS,
+      },
     },
-    unavailable: ["indexed-palette-to-rgba", "animation", "layers", "video", "audio", "enhancement"],
+    unavailable: ["indexed-palette-to-rgba", "layers", "video", "audio", "enhancement"],
   };
+}
+async function publishOutput(output, files, stagePrefix) {
+  const parent = dirname(output);
+  let temp;
+  try {
+    await regular(parent, "directory", "Output parent");
+    temp = await mkdtemp(join(parent, stagePrefix));
+    for (const [name, bytes] of Object.entries(files)) {
+      await writeFile(join(temp, name), bytes, { flag: "wx" });
+    }
+    await absent(output);
+    await rename(temp, output);
+  } catch (error) {
+    if (temp) await rm(temp, { recursive: true, force: true });
+    throw error;
+  }
 }
 async function main() {
   const options = parseArgs(process.argv.slice(2));
@@ -193,13 +221,52 @@ async function main() {
       payloadCount: Object.keys(manifest.payloads).length,
       pngRenderable: asset.kind === "raster" && asset.raster.format === "rgba8" &&
         asset.raster.mask === undefined &&
-      BigInt(asset.raster.width) * BigInt(asset.raster.height) <= BigInt(MAX_PNG_PIXELS),
+        BigInt(asset.raster.width) * BigInt(asset.raster.height) <= BigInt(MAX_PNG_PIXELS),
     });
     return;
   }
   await absent(options.output);
+  if (options.format === "gif") {
+    if (asset.kind !== "animation") {
+      fail("UNSUPPORTED_FEATURE", "GIF export requires an animation package; PNG remains the raster format", 3);
+    }
+    let encoded;
+    try {
+      encoded = encodeAnimationGif(asset.animation, { x: options.scale });
+    } catch (error) {
+      fail("UNSUPPORTED_FEATURE", error instanceof Error ? error.message : "Animation cannot be encoded as GIF", 3);
+    }
+    const outputSha256 = await sha256(encoded.bytes);
+    const exportResult = {
+      ok: true, status: "complete", contract: CONTRACT,
+      source: { assetId: manifest.assetId, packageSchema: manifest.schema, manifestSha256: sourceManifestSha256 },
+      output: {
+        path: "animation.gif", format: "gif", pixelFormat: "indexed-rgb",
+        width: encoded.width, height: encoded.height, frameCount: encoded.frameCount,
+        durationMs: encoded.encodedDurationMs, sha256: outputSha256,
+      },
+      animation: {
+        sourceDurationMs: encoded.sourceDurationMs,
+        encodedDurationMs: encoded.encodedDurationMs,
+        totalQuantizationErrorMs: encoded.encodedDurationMs - encoded.sourceDurationMs,
+        timingResolutionMs: 10,
+        timingPolicy: "cumulative frame boundaries rounded to nearest centisecond",
+        frames: encoded.timing,
+      },
+      rendering: { method: "nearest", scaleX: options.scale, scaleY: options.scale },
+      encoder: { name: "BigR GIF89a LZW", node: process.version },
+      warnings: encoded.warnings,
+    };
+    await publishOutput(options.output, {
+      "animation.gif": encoded.bytes,
+      "result.json": new TextEncoder().encode(JSON.stringify(exportResult, null, 2) + "\n"),
+    }, ".bigr-m2-stage-");
+    result(exportResult);
+    return;
+  }
+
   if (asset.kind !== "raster") {
-    fail("UNSUPPORTED_FEATURE", "M1 PNG exporter supports raster packages only; animation follows later", 3);
+    fail("UNSUPPORTED_FEATURE", "PNG export requires a raster package; use --format gif for supported animation packages", 3);
   }
   if (asset.raster.format !== "rgba8") {
     fail("UNSUPPORTED_FEATURE", "PNG export currently requires rgba8; indexed8 needs explicit palette conversion", 3);
@@ -229,19 +296,10 @@ async function main() {
     encoder: { name: "BigR minimal RGBA PNG", node: process.version, zlib: process.versions.zlib },
     warnings,
   };
-  const parent = dirname(options.output);
-  let temp;
-  try {
-    await regular(parent, "directory", "Output parent");
-    temp = await mkdtemp(join(parent, ".bigr-m1-stage-"));
-    await writeFile(join(temp, "image.png"), png, { flag: "wx" });
-    await writeFile(join(temp, "result.json"), JSON.stringify(exportResult, null, 2) + "\n", { flag: "wx" });
-    await absent(options.output);
-    await rename(temp, options.output);
-  } catch (error) {
-    if (temp) await rm(temp, { recursive: true, force: true });
-    throw error;
-  }
+  await publishOutput(options.output, {
+    "image.png": png,
+    "result.json": new TextEncoder().encode(JSON.stringify(exportResult, null, 2) + "\n"),
+  }, ".bigr-m1-stage-");
   result(exportResult);
 }
 
