@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// BigR M1: optional extractor-facing CLI. Preserves the existing P1 CLI unchanged.
-// Supports only verified RGBA raster PNG export; never interprets game formats.
+// BigR M1/M2: optional extractor-facing CLI. Preserves the existing P1 CLI unchanged.
+// Renders verified RGBA rasters to PNG and game-independent animation packages to GIF.
 import { lstat, mkdtemp, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { deflateSync } from "node:zlib";
