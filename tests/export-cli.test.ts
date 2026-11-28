@@ -54,7 +54,7 @@ function unpackPng(bytes: Buffer): { width: number; height: number; scanlines: B
     scanlines: inflateSync(Buffer.concat(chunks.IDAT!)),
   };
 }
-test("M1 CLI exposes a machine-readable, conservative capability contract", () => {
+test("M1/M2 CLI exposes a machine-readable, conservative capability contract", () => {
   const response = run("capabilities");
   assert.equal(response.status, 0, response.stderr);
   const info = readJson(response.stdout);
@@ -62,9 +62,11 @@ test("M1 CLI exposes a machine-readable, conservative capability contract", () =
   assert.equal(info.contract, "bigr.export.cli.v1");
   assert.equal(info.packageSchema, "bigr.asset.v1");
   assert.deepEqual(info.render.inputPixelFormats, ["rgba8"]);
-  assert.deepEqual(info.render.outputFormats, ["png"]);
+  assert.deepEqual(info.render.supportedKinds, ["raster", "animation"]);
+  assert.deepEqual(info.render.outputFormats, ["png", "gif"]);
   assert.deepEqual(info.render.scalingMethods, ["nearest"]);
-  assert.ok(info.unavailable.includes("animation"));
+  assert.equal(info.render.animation.timingResolutionMs, 10);
+  assert.ok(info.unavailable.includes("audio"));
   const invalid = run("capabilities", "--ignored");
   assert.equal(invalid.status, 2);
   assert.equal(readJson(invalid.stderr).error.code, "INVALID_ARGUMENTS");
